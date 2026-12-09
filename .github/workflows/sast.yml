@@ -1,0 +1,45 @@
+name: SAST (Cppcheck) + Security Gate
+
+# Когда запускать: на каждый push и на pull request
+on:
+  push:
+  pull_request:
+
+# Минимальные права токена: только чтение кода
+permissions:
+  contents: read
+
+jobs:
+  cppcheck:
+    name: Cppcheck + Security Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Забрать код репозитория в раннер
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Установить статический анализатор
+      - name: Install Cppcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cppcheck
+
+      # 3. Прогнать анализ и сохранить отчёт в XML
+      - name: Run Cppcheck
+        run: |
+          cppcheck --version
+          cppcheck --enable=warning,performance,portability \
+                   --inconclusive --inline-suppr --std=c11 -j 2 \
+                   --suppress=missingIncludeSystem \
+                   --suppress=missingInclude \
+                   --suppress=unusedFunction \
+                   --suppress=unknownMacro \
+                   --suppress=syntaxError \
+                   -I libtiff -I . \
+                   --xml --xml-version=2 --output-file=cppcheck.xml \
+                   libtiff tools
+
+      # 4. Security Gate: упасть, если есть критический дефект из словаря CWE
+      - name: Security Gate
+        run: python3 .github/scripts/gate.py cppcheck.xml
